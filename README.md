@@ -1,8 +1,8 @@
 # scallop
 
-Copyright 2012, 2013, 2014 by Alden Walker
+Copyright 2012, 2013, 2014 by Alden Walker and Danny Calegari
 
-Released under the GPL. 
+Released under the GPL, version 3 (see `LICENSE`). 
 
 See INSTALL for installation instructions.
 
