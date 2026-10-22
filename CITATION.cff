@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "scallop: computing stable commutator length in free groups and free products of cyclic groups"
+authors:
+  - family-names: Walker
+    given-names: Alden
+  - family-names: Calegari
+    given-names: Danny
+    orcid: "https://orcid.org/0009-0007-9304-2822"
+    affiliation: "University of Chicago"
+repository-code: "https://github.com/dannycalegari/scallop"
+license: GPL-3.0
+abstract: "Programs that compute with surfaces in free groups and free products of cyclic groups, in particular stable commutator length, using the principle that surface maps into free groups factor through fatgraph maps, which can usually be produced by linear programming. The original version was written by Danny Calegari; the current version is a collection of packages written by Alden Walker."
