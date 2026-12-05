@@ -63,7 +63,8 @@ void scylla_lp(Chain& C,
                         std::string LP_filename,
                         bool cl_not_scl,
                         int VERBOSE,
-                        int LP_VERBOSE);
+                        int LP_VERBOSE,
+                        bool CERTIFY);
 };
 
 
@@ -373,7 +374,8 @@ void SCYLLA::scylla_lp(Chain& C,
                std::string LP_filename,
                bool cl_not_scl,
                int VERBOSE,
-               int LP_VERBOSE) {
+               int LP_VERBOSE,
+               bool CERTIFY) {
   int i,j,k,m;
   int ord;
   int num_cols, offset, num_rows;
@@ -581,7 +583,13 @@ void SCYLLA::scylla_lp(Chain& C,
   
   
   if (WRITE_LP) {
-    LP.write_to_file(LP_filename);    
+    LP.write_to_file(LP_filename);
+    if (VERBOSE > 0) {
+      std::cout << "The linear program: minimize c.x subject to A x = b and x >= 0, with A in " << LP_filename
+                << ".A (one entry \"i j value\" per line, after a first line with the numbers of rows and columns), "
+                << "b in " << LP_filename << ".b and c in " << LP_filename << ".c.  Its optimal value is "
+                << 4 * L << " times scl.\n";
+    }
     return;
   }
   
@@ -594,6 +602,23 @@ void SCYLLA::scylla_lp(Chain& C,
   
   LP.get_optimal_value(*scl);
   if (!(*scl == -1)) *scl = *scl / L;   // -1 signals an error
+  
+  if (CERTIFY && !(*scl == -1) && !cl_not_scl) {
+    // exact certification of the final basis (see lp_exact.h)
+    mpq_t v;
+    mpq_init(v);
+    std::string why;
+    if (LP.certify_exactly(v, NULL, why, VERBOSE)) {
+      Rational exact(v);
+      exact = exact / (4 * L);
+      bool same = (exact == *scl);
+      *scl = exact;
+      if (VERBOSE > 1) std::cout << "certified exactly" << (same ? "" : " (the floating point answer gave a different fraction)") << "\n";
+    } else {
+      std::cout << "Warning: the answer is not certified exactly (" << why << "), so the fraction may be wrong; -mEXLP gives an exact answer\n";
+    }
+    mpq_clear(v);
+  }
   LP.get_soln_vector(*solution_vector);
   
   
@@ -652,9 +677,10 @@ void SCYLLA::scylla(int argc, char** argv) {
   bool WRITE_FATGRAPH = false;
   std::string fatgraph_file = "";
   bool RAW = false;
+  bool CERTIFY = true;     // certify the answer exactly (off with -f)
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
-    std::cout << "usage: ./scallop -cyclic [-h] [-v[n]] [-o <filename>] [-L <filename>] [-l] [-C] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <gen string> <chain>\n";
+    std::cout << "usage: ./scallop -cyclic [-h] [-v[n]] [-o <filename>] [-L <filename>] [-l] [-C] [-f] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <gen string> <chain>\n";
     std::cout << "\twhere <gen string> is of the form <gen1><order1><gen2><order2>...\n";
     std::cout << "\te.g. a5b0 computes in Z/5Z * Z\n";
     std::cout << "\tand <chain> is an integer linear combination of words in the generators\n";
@@ -662,9 +688,11 @@ void SCYLLA::scylla(int argc, char** argv) {
     std::cout << "\tIf the gen string is omitted, the group is assumed to be free\n";
     std::cout << "\t-h: print this message\n";
     std::cout << "\t-v[n]: verbose output (n=0,1,2,3); 0 gives quiet output\n";
-    std::cout << "\t-o <filename>: write out *a* (not necessarily *the*) minimal surface as a fatgraph\n";
-    std::cout << "\t-L <filename>: write out a sparse lp to the filename .A, .b, and .c\n";
+    std::cout << "\t-o <filename>: write out a minimal surface as a fatgraph (not implemented)\n";
+    std::cout << "\t-L <filename>: write out the linear program to the files <filename>.A, .b and .c\n";
+    std::cout << "\t-l: use fewer central polygons: faster, but the answer is then in general only an upper bound\n";
     std::cout << "\t-C compute commutator length (not scl)\n";
+    std::cout << "\t-f: floating point only: do not certify the answer exactly\n";
     std::cout << "\t-m<format>: use the LP solver specified (EXLP uses GMP for exact output);\n";
     std::cout << "\t           the default is HIGHSIPT if scallop was built with HiGHS, and GLPK otherwise\n";
     std::cout << "\t-r: Specify that the input is 'raw', which supports more than 26 factors.\n";
@@ -719,6 +747,9 @@ void SCYLLA::scylla(int argc, char** argv) {
 
     } else if (argv[current_arg][1] == 'r') {
       RAW = true;
+    
+    } else if (argv[current_arg][1] == 'f') {
+      CERTIFY = false;
     }
     current_arg++;
   }
@@ -762,6 +793,25 @@ void SCYLLA::scylla(int argc, char** argv) {
   
   Chain C(&G, &argv[current_arg], argc-current_arg, RAW);                              //process the chain argument
 
+  if (C.num_words() == 0) {   // the chain constructor drops the words of finite order
+    std::cout << "Every word of the chain has finite order, so the chain is 0 in B_1^H and its scl is 0\n";
+    return;
+  }
+
+  // the chain must be null-homologous: the total exponent of each generator of infinite order is 0
+  for (int g = 0; g < G.num_groups(); ++g) {
+    if (G.index_order(g) != 0) continue;
+    long long e = 0;
+    for (int i : C.regular_letters[g]) e += C.weights[C.chain_letters[i].word];
+    for (int i : C.inverse_letters[g]) e -= C.weights[C.chain_letters[i].word];
+    if (e != 0) {
+      std::cout << "The chain is not homologically trivial (the total exponent of generator ";
+      if (RAW) std::cout << g + 1; else std::cout << G.gens[g];
+      std::cout << " is " << e << "), so scl is not defined for it\n";
+      return;
+    }
+  }
+  
   if (C.num_words() > 1 && CL) {
     std::cout << "Commutator length for multiple words is sketchy at best, so maybe better to bail out" << std::endl;
     exit(1);
@@ -809,7 +859,8 @@ void SCYLLA::scylla(int argc, char** argv) {
             WRITE_LP, LP_filename,
             CL,
             VERBOSE,
-            LP_VERBOSE); 
+            LP_VERBOSE,
+            CERTIFY && solver != EXLP); 
   
   if (WRITE_LP) {
     std::cout << "Wrote linear program\n";

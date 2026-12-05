@@ -1,3 +1,5 @@
+#include <fstream>
+#include <cstdlib>
 #include <vector>
 #include <string>
 #include <iostream>
@@ -5,6 +7,7 @@
 #include <glpk.h>
 
 #include <cmath>
+#include <algorithm>
 #ifdef HIGHS_INSTALLED
 #include "lp_highs.h"
 #endif
@@ -15,6 +18,7 @@ extern "C" {
 #endif
 
 #include "lp.h"
+#include "lp_exact.h"
 #include "rational.h"
 
 extern "C" {
@@ -86,6 +90,19 @@ SparseLP::SparseLP(SparseLPSolver s, int nr, int nc) {
 }
 
 void SparseLP::write_to_file(std::string filename) {
+  // three text files: filename.A (the matrix, one entry "i j value" per line, 1-based, after a
+  // first line "rows columns 0", as for Matlab's spconvert), filename.b and filename.c (one
+  // number per line).  The rows are equations or inequalities as set (EQ for -cyclic), x >= 0.
+  std::vector<int> rows, cols;
+  std::vector<double> vals, obj, rhs;
+  std::vector<SparseLPEqualityType> eq;
+  get_data(rows, cols, vals, obj, rhs, eq);
+  std::ofstream fA((filename + ".A").c_str()), fb((filename + ".b").c_str()), fc((filename + ".c").c_str());
+  fA.precision(17); fb.precision(17); fc.precision(17);
+  fA << num_rows << " " << num_cols << " 0\n";
+  for (int k=0; k<(int)rows.size(); ++k) fA << rows[k]+1 << " " << cols[k]+1 << " " << vals[k] << "\n";
+  for (int i=0; i<num_rows; ++i) fb << rhs[i] << "\n";
+  for (int j=0; j<num_cols; ++j) fc << obj[j] << "\n";
 }
 
 void SparseLP::set_num_rows(int nr) {
@@ -360,6 +377,26 @@ void SparseLP::get_dual_vector(std::vector<double>& dv) {
   dv = double_dual_vector;
 }
 
+void SparseLP::get_data(std::vector<int>& rows, std::vector<int>& cols, std::vector<double>& vals,
+                        std::vector<double>& obj, std::vector<double>& rhs,
+                        std::vector<SparseLPEqualityType>& eq) {
+  rows = ia;
+  cols = ja;
+  vals.resize(ia.size());
+  for (int k=0; k<(int)ia.size(); ++k) {
+    vals[k] = (solver == EXLP ? (double)ar[k] : double_ar[k]);
+  }
+  obj.resize(num_cols);
+  for (int j=0; j<num_cols; ++j) {
+    obj[j] = (solver == EXLP ? (double)objective[j] : double_objective[j]);
+  }
+  rhs.resize(num_rows);
+  for (int i=0; i<num_rows; ++i) {
+    rhs[i] = (solver == EXLP ? (double)RHS[i] : double_RHS[i]);
+  }
+  eq = eq_type;
+}
+
 void SparseLP::get_soln_vector(std::vector<Rational>& sv) {
   sv.resize(num_cols);
   if (solver == EXLP) {
@@ -380,6 +417,66 @@ void SparseLP::get_optimal_value(double& ov) {
   } else {
     ov = double_op_val;
   }
+}
+
+bool SparseLP::certify_exactly(mpq_t value, std::vector<Rational>* x, std::string& why, int verbose) {
+  std::vector<int> rr, cc;
+  std::vector<double> vv, oo, bb;
+  std::vector<SparseLPEqualityType> ee;
+  get_data(rr, cc, vv, oo, bb, ee);
+  std::vector<char> cbasic = col_basic, rbasic = row_basic;
+  if (cbasic.empty()) { why = "this solver gives no basis"; return false; }
+  for (int i = 0; i < (int)ee.size(); ++i) {
+    if (ee[i] != EQ) { why = "the linear program has an inequality"; return false; }
+  }
+  // the data must be integers that a double represents exactly
+  const double big = 9007199254740992.0;   // 2^53
+  for (const std::vector<double>* w : {&vv, &oo, &bb}) {
+    for (double t : *w) {
+      if (t != std::floor(t) || std::fabs(t) > big) { why = "the data are not integers of at most 2^53"; return false; }
+    }
+  }
+  int m = (int)bb.size(), N = (int)oo.size();
+  // the matrix column by column, adding up repeated entries
+  std::vector<std::pair<std::pair<int,int>, long long> > ent(rr.size());
+  for (size_t k = 0; k < rr.size(); ++k) ent[k] = std::make_pair(std::make_pair(cc[k], rr[k]), std::llround(vv[k]));
+  std::sort(ent.begin(), ent.end());
+  std::vector<int> st(N + 1, 0), ri;
+  std::vector<long long> va;
+  for (size_t k = 0; k < ent.size(); ++k) {
+    if (!ri.empty() && k > 0 && ent[k].first == ent[k-1].first) { va.back() += ent[k].second; continue; }
+    ri.push_back(ent[k].first.second);
+    va.push_back(ent[k].second);
+    st[ent[k].first.first + 1]++;
+  }
+  for (int j = 0; j < N; ++j) st[j + 1] += st[j];
+  std::vector<long long> bl(m), cl(N);
+  for (int i = 0; i < m; ++i) bl[i] = std::llround(bb[i]);
+  for (int j = 0; j < N; ++j) cl[j] = std::llround(oo[j]);
+  mpq_t* xp = NULL;   // the exact solution, if asked for
+  if (x != NULL) {
+    xp = new mpq_t[N];
+    for (int j = 0; j < N; ++j) mpq_init(xp[j]);
+  }
+  bool certified = certify_basis(m, N, st, ri, va, bl, cl, cbasic, rbasic, value, why, verbose, xp);
+  if (!certified) {
+    // the floating point basis is not exactly optimal: repair it in exact arithmetic, and try again
+    if (verbose > 1) std::cout << "certification failed (" << why << "); repairing the basis\n";
+    if (repair_basis(m, N, st, ri, va, bl, cl, cbasic, rbasic, verbose)) {
+      certified = certify_basis(m, N, st, ri, va, bl, cl, cbasic, rbasic, value, why, verbose, xp);
+    } else {
+      why = "the exact repair of the basis failed";
+    }
+  }
+  if (certified && x != NULL) {
+    x->resize(N);
+    for (int j = 0; j < N; ++j) (*x)[j] = Rational(xp[j]);
+  }
+  if (xp != NULL) {
+    for (int j = 0; j < N; ++j) mpq_clear(xp[j]);
+    delete[] xp;
+  }
+  return certified;
 }
 
 void SparseLP::get_optimal_value(Rational& ov) {
@@ -547,6 +644,10 @@ SparseLPSolveCode SparseLP::solve(int verbose) {
         for (int i=0; i<num_rows; i++) {
           double_dual_vector[i] = glp_get_row_dual(lp,i+1);
         }
+        col_basic.resize(num_cols);
+        for (int i=0; i<num_cols; i++) col_basic[i] = (glp_get_col_stat(lp,i+1) == GLP_BS);
+        row_basic.resize(num_rows);
+        for (int i=0; i<num_rows; i++) row_basic[i] = (glp_get_row_stat(lp,i+1) == GLP_BS);
       }
     } else {
       for (int i=0; i<num_cols; i++) {
@@ -894,7 +995,7 @@ SparseLPSolveCode SparseLP::solve(int verbose) {
     double objval = 0;
     int code = highs_solve(num_rows, num_cols, double_objective, lo, up, rlo, rup, start, index, value,
                            is_int, solver == HIGHS_IPT, verbose, objval, double_soln_vector,
-                           double_dual_vector);
+                           double_dual_vector, col_basic, row_basic);
     if (code == 1) return LP_INFEASIBLE;
     if (code == 2) { std::cout << "Time limit\n"; return LP_TIME_LIMIT; }
     if (code != 0) return LP_ERROR;

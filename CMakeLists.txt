@@ -9,8 +9,8 @@ find_path(GLPK_INCLUDE glpk.h REQUIRED)
 find_library(GLPK_LIB NAMES libglpk.a glpk REQUIRED)
 message(STATUS "Using GLPK library ${GLPK_LIB}")
 
-add_library(scalloplib lp.cc rational.cc word.cc)
-target_sources(scalloplib PUBLIC FILE_SET scalloplib_headers TYPE HEADERS FILES lp.h rational.h word.h)
+add_library(scalloplib lp.cc lp_exact.cc rational.cc word.cc)
+target_sources(scalloplib PUBLIC FILE_SET scalloplib_headers TYPE HEADERS FILES lp.h lp_exact.h rational.h word.h)
 install(TARGETS scalloplib ARCHIVE FILE_SET scalloplib_headers)
 
 target_include_directories(scalloplib PUBLIC ${GMP_INCLUDE})

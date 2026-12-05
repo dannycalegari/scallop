@@ -207,6 +207,7 @@ void CyclicProduct::cyc_red(std::string &S) const {
   
   //we'll cyclically reduce later, after reducing chunks
   //now make the chunks
+  if (S.size() == 0) return;   // the word is trivial
   current_char = S[0];
   current_start = 0;
   i=1;
@@ -237,6 +238,7 @@ void CyclicProduct::cyc_red(std::string &S) const {
   //and/or collecting chunks
   i=0;
   while (1) {
+    if (chunks.empty()) break;   // everything cancelled: the word is trivial
     //std::cout << "reducing chunk " << chunks[i].first << "," << chunks[i].second << "\n";
     //reduce the chunk
     ord = orders[ gen_index( chunks[i].first ) ];
@@ -427,8 +429,23 @@ Chain::Chain(CyclicProduct* G_in, char** input, int num_strings, bool raw) {
     }
   }
   
-  //std::cout << "Done simplifying words\n";
-  //std::cout.flush();
+  // Drop the words of finite order.  A cyclically reduced word has finite order exactly when it is
+  // a power of one generator of finite order; it is then 0 in B_1^H, and the linear program would
+  // otherwise count the disks it bounds.
+  for (i=num_words()-1; i>=0; i--) {
+    bool torsion;
+    if (raw) {
+      torsion = G->index_order(abs(raw_words[i][0])-1) > 0;
+      for (int x : raw_words[i]) if (x != raw_words[i][0]) torsion = false;
+    } else {
+      torsion = G->gen_order(words[i][0]) > 0;
+      for (char x : words[i]) if (x != words[i][0]) torsion = false;
+    }
+    if (torsion) {
+      if (raw) raw_words.erase(raw_words.begin() + i); else words.erase(words.begin() + i);
+      weights.erase(weights.begin() + i);
+    }
+  }
  
   //now compute the chain letters
   ChainLetter temp_letter;

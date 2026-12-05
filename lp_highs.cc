@@ -9,7 +9,8 @@ int highs_solve(int num_rows, int num_cols, const std::vector<double>& cost,
                 const std::vector<int>& start, const std::vector<int>& index,
                 const std::vector<double>& value, const std::vector<char>& is_int,
                 bool ipm, int verbose,
-                double& objective, std::vector<double>& x, std::vector<double>& row_dual) {
+                double& objective, std::vector<double>& x, std::vector<double>& row_dual,
+                std::vector<char>& col_basic, std::vector<char>& row_basic) {
   HighsLp hl;
   hl.num_col_ = num_cols;
   hl.num_row_ = num_rows;
@@ -59,5 +60,14 @@ int highs_solve(int num_rows, int num_cols, const std::vector<double>& cost,
   x = sol.col_value;
   if (sol.dual_valid) row_dual = sol.row_dual;
   else row_dual.clear();
+  const HighsBasis& basis = highs.getBasis();
+  col_basic.clear();
+  row_basic.clear();
+  if (basis.valid) {
+    col_basic.resize(num_cols);
+    for (int j = 0; j < num_cols; ++j) col_basic[j] = (basis.col_status[j] == HighsBasisStatus::kBasic);
+    row_basic.resize(num_rows);
+    for (int i = 0; i < num_rows; ++i) row_basic[i] = (basis.row_status[i] == HighsBasisStatus::kBasic);
+  }
   return 0;
 }

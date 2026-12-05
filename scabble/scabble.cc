@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <utility>
 #include <cmath>
+#include <map>
 
 #include "../rational.h"
 #include "../word.h"
@@ -183,6 +184,37 @@ std::ostream& operator<<(std::ostream& os, const SCABBLE::Pt& p) {
 
 
 //compute a normal and normal value 
+// Scale the normal vector and the value of a hyperplane normal.p = value to the primitive integer
+// vector: clear the denominators, then divide by the gcd of the numerators (in exact integers).
+static void make_primitive(SCABBLE::Pt& normal, Rational& value) {
+  int dim = normal.dim();
+  std::vector<Rational*> e;
+  for (int i=0; i<dim; ++i) e.push_back(&normal[i]);
+  e.push_back(&value);
+  mpz_t L, G;
+  mpz_init_set_ui(L, 1);
+  mpz_init_set_ui(G, 0);
+  mpq_t* q = new mpq_t[e.size()];
+  for (size_t k=0; k<e.size(); ++k) {
+    mpq_init(q[k]);
+    e[k]->get_mpq(q[k]);
+    mpz_lcm(L, L, mpq_denref(q[k]));
+  }
+  for (size_t k=0; k<e.size(); ++k) {
+    mpz_divexact(mpq_denref(q[k]), L, mpq_denref(q[k]));     // reuse the denominator as L/den
+    mpz_mul(mpq_numref(q[k]), mpq_numref(q[k]), mpq_denref(q[k]));
+    mpz_set_ui(mpq_denref(q[k]), 1);
+    mpz_gcd(G, G, mpq_numref(q[k]));
+  }
+  for (size_t k=0; k<e.size(); ++k) {
+    if (mpz_sgn(G) != 0) mpz_divexact(mpq_numref(q[k]), mpq_numref(q[k]), G);
+    *e[k] = Rational(q[k]);
+    mpq_clear(q[k]);
+  }
+  delete[] q;
+  mpz_clears(L, G, NULL);
+}
+
 void SCABBLE::affine_hyperplane(std::vector<SCABBLE::Pt>& face, 
                                 SCABBLE::Pt& normal, 
                                 Rational& normal_value) {
@@ -190,18 +222,14 @@ void SCABBLE::affine_hyperplane(std::vector<SCABBLE::Pt>& face,
     SCABBLE::Pt parallel = face[1]-face[0];
     normal[0] = -parallel[1];
     normal[1] = parallel[0];
-    normal.rescale_to_integer();
     normal_value = normal.dot(face[0]);
-    normal *= normal_value.d();
-    normal_value = normal.dot(face[0]);
+    make_primitive(normal, normal_value);
   } else if ((int)face.size() == 3) {
     SCABBLE::Pt parallel1 = face[1]-face[0];
     SCABBLE::Pt parallel2 = face[2]-face[0];
     normal = parallel1.cross(parallel2);
-    normal.rescale_to_integer();
     normal_value = normal.dot(face[0]);
-    normal *= normal_value.d();
-    normal_value = normal.dot(face[0]);
+    make_primitive(normal, normal_value);
   } else {
    std::cout << "Not implemented\n"; 
   } 
@@ -313,6 +341,7 @@ void SCABBLE::CyclicProduct::cyc_red(std::string &S) {
   
   //we'll cyclically reduce later, after reducing chunks
   //now make the chunks
+  if (S.size() == 0) return;   // the word is trivial
   current_char = S[0];
   current_start = 0;
   i=1;
@@ -343,6 +372,7 @@ void SCABBLE::CyclicProduct::cyc_red(std::string &S) {
   //and/or collecting chunks
   i=0;
   while (1) {
+    if (chunks.empty()) break;   // everything cancelled: the word is trivial
     //std::cout << "reducing chunk " << chunks[i].first << "," << chunks[i].second << "\n";
     //reduce the chunk
     ord = orders[ gen_index( chunks[i].first ) ];
@@ -1255,6 +1285,22 @@ void SCABBLE::compute_central_polys(SCABBLE::Chain &C,
 
 
 
+// The least common multiple of the orders of the finite factors (1 for a free group).  The LP
+// costs are multiplied by it, so that every cost is an integer: the cost of a group tooth involves
+// 2/ord, and EXLP accepts only integer costs.  The optimal values are divided by it again.
+static int finite_order_lcm(SCABBLE::CyclicProduct* G) {
+  int L = 1;
+  for (int i=0; i<G->num_groups(); i++) {
+    int ord = G->index_order(i);
+    if (ord > 0) {
+      int a = L, b = ord;
+      while (b != 0) { int t = a % b; a = b; b = t; }
+      L = (L / a) * ord;
+    }
+  }
+  return L;
+}
+
 //this create the LP -- everything except the final row
 void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
                               SCABBLE::Chain& C, 
@@ -1269,6 +1315,7 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
                               std::vector<int>& chain_rows,
                               int verbose) {
   int i,j,k,m;
+  int L = finite_order_lcm(C.G);   // the LP costs are scaled by L (see finite_order_lcm)
   int ord;
   int num_cols, offset, num_rows;
   int num_equality_rows;
@@ -1357,18 +1404,18 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
   for(i=0; i<(int)CP.size(); i++){
     //glp_set_col_bnds(lp, i+1, GLP_LO, 0.0, 0.0);
     //objective[i] = -CP[i].chi_times_2(); //glp_set_obj_coef(lp, i+1, -CP[i].chi_times_2());
-    LP.set_obj(i, -CP[i].chi_times_2());
+    LP.set_obj(i, -CP[i].chi_times_2() * L);
     if (verbose>3) {
-      std::cout << "Set objective " << i << " to " << -CP[i].chi_times_2() << "\n";
+      std::cout << "Set objective " << i << " to " << -CP[i].chi_times_2() * L << "\n";
     }
   }
   offset = CP.size();
   for (i=0; i<(int)GT.size(); i++) {
     //glp_set_col_bnds(lp, offset+i+1, GLP_LO, 0.0, 0.0);
     //objective[offset + i] = -GT[i].chi_times_2(C); //glp_set_obj_coef(lp, offset+i+1, -GT[i].chi_times_2(C));
-    LP.set_obj(offset+i, -GT[i].chi_times_2(C));
+    LP.set_obj(offset+i, (int)std::lround(-GT[i].chi_times_2(C) * L));
     if (verbose>3) {
-      std::cout << "GT Set objective " << offset+i << " to " << -GT[i].chi_times_2(C) << "\n";
+      std::cout << "GT Set objective " << offset+i << " to " << std::lround(-GT[i].chi_times_2(C) * L) << "\n";
     }
   }
   offset = CP.size() + GT.size();
@@ -1455,14 +1502,13 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
   offset = CP.size() + GT.size();
   for (i=0; i<(int)GR.size(); ++i) {
     for (j=0; j<(int)chain_locs.size(); ++j) {
-      //std::cout << "Looking at GR " << i << " with chain " << j <<"\n";
-      //std::cout << "GR: " << GR[i] << "\n";
-      //std::cout << "Letter: " << C.chain_letters[GR[i].first] << "\n";
-      if (C.chain_letters[GR[i].first].word == chain_locs[j].first &&
-          C.chain_letters[GR[i].first].index == 0) {
-        //std::cout << "Yep this is a chain column\n";
+      // a rectangle counts the first word of chain j if either of its letters (the regular one or
+      // the inverse one) is the first letter of that word; it can count for two chains
+      if ((C.chain_letters[GR[i].first].word == chain_locs[j].first &&
+           C.chain_letters[GR[i].first].index == 0) ||
+          (C.chain_letters[GR[i].last].word == chain_locs[j].first &&
+           C.chain_letters[GR[i].last].index == 0)) {
         chain_cols[j].push_back( offset + i );
-        break;
       }
     }
   }  
@@ -1495,7 +1541,13 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
     int wi1 = C.chain_letters[GT[i].first].index;
     if (wi1 != 0) continue;
     int w1 = C.chain_letters[GT[i].first].word;
-    if (is_main_word[w1]) continue;
+    if (is_main_word[w1]) {     // the tooth counts the first word of a chain, so it enters
+                                // the row of each other word of that chain with +1
+      for (j=w1+1; !is_main_word[j]; ++j) {
+        LP.add_entry(row_offset + j, offset + i, 1);
+      }
+      continue;
+    }
     LP.add_entry( row_offset + w1,
                   offset + i,
                  -1 );
@@ -1549,12 +1601,12 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
                          2);
           }
         } else {
-          for (j=w1; !is_main_word[j]; ++j) {
+          for (j=w1+1; !is_main_word[j]; ++j) {
             LP.add_entry(row_offset + j,
                          offset + i,
                          1);
           }
-          for (j=w2; !is_main_word[j]; ++j) {
+          for (j=w2+1; !is_main_word[j]; ++j) {
             LP.add_entry(row_offset + j,
                          offset + i,
                          1);
@@ -1624,6 +1676,29 @@ void SCABBLE::init_orthant_lp(std::vector<std::pair<int, int> >& chain_locs,
 }
 
 
+static bool CERTIFY_BALL = false;   // set by scabble(): certify each linear program exactly
+static SparseLPSolver BALL_SOLVER = GLPK;   // set by scabble(): the solver
+
+// The optimal value of the last solve and, if x is not NULL, its solution: certified in exact
+// arithmetic if CERTIFY_BALL (see lp_exact.h), and otherwise as the solver gives them.
+static void ball_lp_result(SparseLP& LP, Rational& scl, std::vector<Rational>* x, int verbose) {
+  if (!CERTIFY_BALL) {
+    LP.get_optimal_value(scl);
+    if (x != NULL) LP.get_soln_vector(*x);
+    return;
+  }
+  mpq_t v;
+  mpq_init(v);
+  std::string why;
+  if (!LP.certify_exactly(v, x, why, verbose)) {
+    std::cout << "A linear program could not be certified exactly (" << why << "); -mEXLP computes the "
+              << "ball in exact arithmetic, and -f skips the certification\n";
+    exit(1);
+  }
+  scl = Rational(v) / 4;   // as get_optimal_value
+  mpq_clear(v);
+}
+
 //compute the scl at a particular point
 void SCABBLE::point_scl(std::vector<std::vector<int> >& chain_cols,
                         std::vector<int>& chain_rows,
@@ -1650,9 +1725,13 @@ void SCABBLE::point_scl(std::vector<std::vector<int> >& chain_cols,
     LP.print_LP();
   }
   
-  LP.solve(verbose);
+  if (LP.solve(verbose) != LP_OPTIMAL) {   // a failed solve is reported as scl = -1
+    scl = -1;
+    LP.reset_num_entries(init_matrix_entries);
+    return;
+  }
   
-  LP.get_optimal_value(scl);
+  ball_lp_result(LP, scl, NULL, verbose);
   
   if (verbose > 2) {
     std::cout << "Got scl " << scl << "\n";
@@ -1683,16 +1762,32 @@ void SCABBLE::face_scl(std::vector<std::vector<int> >& chain_cols,
   Rational normal_value;
   affine_hyperplane(face, normal, normal_value);  
   
+  // the coefficients must fit the solver's data: EXLP takes 32-bit integers, and the floating point
+  // solvers need integers that a double holds exactly (HiGHS refuses values of 1e15 or more)
+  double lim = (BALL_SOLVER == EXLP ? 2147483647.0 : 1e15);
+  bool too_large = (std::fabs(normal_value.get_d()) > lim);
+  for (int i=0; i<(int)chain_cols.size(); ++i) if (std::fabs(normal[i].get_d()) > lim) too_large = true;
+  if (too_large) {
+    std::cout << "A face of the ball has coefficients too large for the linear programs "
+              << "(the coordinates of its vertices are too complicated)\n";
+    exit(1);
+  }
+  
   if (verbose > 2) {
     std::cout << "Got the normal vector: " << normal << "\n";
     std::cout << "With normal value: " << normal_value << "\n";
   }
   
   //set the first row, and make everything else zero
+  // a column may count the first words of both chains, so its coefficients are added up
+  std::map<int, Rational> coef;
   for (int i=0; i<(int)chain_cols.size(); ++i) {
     for (int j=0; j<(int)chain_cols[i].size(); ++j) {
-      LP.add_entry( chain_rows[0], chain_cols[i][j], normal[i] );
+      coef[chain_cols[i][j]] += normal[i];
     }
+  }
+  for (std::map<int, Rational>::iterator it = coef.begin(); it != coef.end(); ++it) {
+    if (!(it->second == 0)) LP.add_entry( chain_rows[0], it->first, it->second );
   }
   LP.set_RHS(chain_rows[0], normal_value);
   
@@ -1705,16 +1800,19 @@ void SCABBLE::face_scl(std::vector<std::vector<int> >& chain_cols,
     LP.print_LP();
   }
     
-  LP.solve(verbose);
+  if (LP.solve(verbose) != LP_OPTIMAL) {   // a failed solve is reported as scl = -1
+    scl = -1;
+    LP.reset_num_entries(init_matrix_entries);
+    return;
+  }
   
-  LP.get_optimal_value(scl);
+  std::vector<Rational> soln_vector(0);
+  ball_lp_result(LP, scl, &soln_vector, verbose);
   
   if (verbose > 2) {
     std::cout << "Got scl " << scl << "\n";
   }
   
-  std::vector<Rational> soln_vector(0);
-  LP.get_soln_vector(soln_vector);
   for (int i=0; i<(int)chain_cols.size(); ++i) {
     Rational sum = 0;
     for (int j=0; j<(int)chain_cols[i].size(); ++j) {
@@ -1758,6 +1856,7 @@ void SCABBLE::compute_ball_ant(std::vector<std::pair<int, int> >& chain_locs,
                                SparseLPSolver solver,
                                int verbose) {
   int dim = (int)chain_locs.size();
+  int L = finite_order_lcm(C.G);   // the LP costs are scaled by L
   
   //now we build the rectangles and whatever for the *whole* chain
   //we'll restrict later
@@ -1798,6 +1897,9 @@ void SCABBLE::compute_ball_ant(std::vector<std::pair<int, int> >& chain_locs,
     initial_face[i][i] = 1;
     Rational s;
     point_scl(chain_cols, chain_rows, LP, initial_face[i], s, verbose);
+    if (s < 0) { std::cout << "The linear program failed\n"; exit(1); }
+    if (s == 0) { std::cout << "scl vanishes on chain " << i+1 << ", so the unit ball is not bounded\n"; exit(1); }
+    s /= L;
     initial_face[i][i] /= s;
   }
   
@@ -1832,6 +1934,9 @@ void SCABBLE::compute_ball_ant(std::vector<std::pair<int, int> >& chain_locs,
     SCABBLE::Pt new_vert(dim,0);
     
     face_scl(chain_cols, chain_rows, LP, working_face, s, new_vert, verbose);
+    if (s < 0) { std::cout << "The linear program failed\n"; exit(1); }
+    if (s == 0) { std::cout << "scl vanishes somewhere in the plane of the chains, so the unit ball is not bounded\n"; exit(1); }
+    s /= L;
     
     if (s == 1) {
       orthant_faces.push_back(working_face);
@@ -2074,24 +2179,31 @@ void SCABBLE::draw_ball_to_file(std::string output_filename,
 
 int SCABBLE::scabble(int argc, char** argv) {
   
-  SparseLPSolver solver = EXLP;
+#ifdef HIGHS_INSTALLED
+  SparseLPSolver solver = HIGHS_IPT;
+#else
+  SparseLPSolver solver = GLPK;
+#endif
+  bool CERTIFY = true;
   bool output_polyhedron = false;
   std::string output_filename = "";
   int verbose = 1;
   int current_arg = 0;
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
-    std::cout << "usage: ./scallop -ball [-h] [-v[n]] [-P] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <filename> [gen string] <chain1> , <chain2> , ...\n";
+    std::cout << "usage: ./scallop -ball [-h] [-v[n]] [-f] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <filename> [gen string] <chain1> , <chain2>\n";
     std::cout << "\twhere [gen string] is of the form <gen1><order1><gen2><order2>...\n";
     std::cout << "\te.g. a5b0 computes in Z/5Z * Z\n";
     std::cout << "\tand the <chain>s are integer linear combinations of words in the generators\n";
-    std::cout << "\tthe commas are necessary.  There is a maximum of 2 chains unless -P is specified\n";
-    std::cout << "\te.g. ./scallop -cyclic a5b0 aabaaaB\n";
+    std::cout << "\tthere must be exactly 2 chains, separated by a comma\n";
+    std::cout << "\te.g. ./scallop -ball ball.eps abAB , abAABB ab\n";
     std::cout << "\tIf the gen string is omitted, the group is assumed to be free\n";
     std::cout << "\t-h: print this message\n";
     std::cout << "\t-v[n]: verbose output (n=0,1,2,3); 0 gives quiet output\n";
-    std::cout << "\t-P: output the polygon in CDD file format\n";
-    std::cout << "\t-m<format>: use the LP solver specified (EXLP uses GMP for exact output)\n";
+    std::cout << "\t-f: floating point only (skip the exact certification of each linear program)\n";
+    std::cout << "\t-m<format>: use the LP solver specified.  The default is HIGHSIPT (GLPK without HiGHS),\n";
+    std::cout << "\t    with each linear program certified in exact arithmetic; EXLP solves them in exact arithmetic\n";
+    std::cout << "\t-P: output the polygon in CDD file format (not implemented)\n";
     exit(0);
   }
   
@@ -2118,9 +2230,15 @@ int SCABBLE::scabble(int argc, char** argv) {
       
     } else if (argv[current_arg][1] == 'P') {
       output_polyhedron = true;
+    } else if (argv[current_arg][1] == 'f') {
+      CERTIFY = false;
     }
     current_arg++;
   }
+  
+  // certify each linear program exactly, with the solvers that report their final basis
+  CERTIFY_BALL = CERTIFY && (solver == GLPK || solver == HIGHS || solver == HIGHS_IPT);
+  BALL_SOLVER = solver;
   
   output_filename = std::string(argv[current_arg]);
   current_arg++;
@@ -2157,11 +2275,51 @@ int SCABBLE::scabble(int argc, char** argv) {
       word_start = words.size();
       continue;
     }
+    // drop the words of finite order (powers of one generator of finite order, after cyclic
+    // reduction): they are 0 in B_1^H, and the linear program would otherwise count the disks
+    // they bound
+    size_t d = w.find_first_not_of("0123456789");
+    std::string r = (d == std::string::npos ? std::string("") : w.substr(d));
+    G.cyc_red(r);
+    if (r.size() > 0 && G.gen_order(r[0]) > 0 && r.find_first_not_of(r[0]) == std::string::npos) continue;
     words.push_back(w);
   }
   //push on the last chain data
   chain_locs.push_back(std::make_pair(word_start, words.size()-word_start));
+
+  if ((int)chain_locs.size() != 2) {
+    std::cout << "-ball needs exactly two chains, separated by a comma (it draws the unit ball in their plane)\n";
+    return 1;
+  }
   
+  for (int c=0; c<(int)chain_locs.size(); ++c) {
+    if (chain_locs[c].second == 0) {
+      std::cout << "Chain " << c+1 << " is 0 in B_1^H (it is empty, or all its words have finite order), "
+                << "so the unit ball is not bounded\n";
+      return 1;
+    }
+  }
+  
+  // each chain must be null-homologous: the total exponent of each generator of infinite order is 0
+  for (int c=0; c<(int)chain_locs.size(); ++c) {
+    std::vector<const char*> c_words(0);
+    for (int j=chain_locs[c].first; j<chain_locs[c].first + chain_locs[c].second; ++j) {
+      c_words.push_back(words[j].c_str());
+    }
+    SCABBLE::Chain C(&G, c_words.data(), (int)c_words.size());
+    for (int g=0; g<G.num_groups(); ++g) {
+      if (G.index_order(g) != 0) continue;
+      long long e = 0;
+      for (int i : C.regular_letters[g]) e += C.weights[C.chain_letters[i].word];
+      for (int i : C.inverse_letters[g]) e -= C.weights[C.chain_letters[i].word];
+      if (e != 0) {
+        std::cout << "Chain " << c+1 << " is not homologically trivial (the total exponent of generator "
+                  << G.gens[g] << " is " << e << "), so scl is not defined for it\n";
+        return 1;
+      }
+    }
+  }
+
   if (verbose > 1) {
     for (int i=0; i<(int)chain_locs.size(); ++i) {
       std::cout << "Chain " << i << ": \n";
@@ -2179,9 +2337,6 @@ int SCABBLE::scabble(int argc, char** argv) {
     std::cout << "Computing ball\n";
   }    
   
-  if ((int)chain_locs.size() > 2) {
-    std::cout << "Sorry, only 2-d balls are currently supported\n";
-  }
   
   SCABBLE::compute_ball(G, 
                         words, 
