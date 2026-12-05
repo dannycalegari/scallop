@@ -17,7 +17,7 @@ void HALLOP::hallop(int argc, char** argv) {
   bool lp_verbose = false;
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
-    std::cout << "usage: ./scallop -hyp [-m<GLPK,GIPT,EXLP,GUROBI>] [-v[n]] [-R<relator>] <chain>\n";
+    std::cout << "usage: ./scallop -hyp [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] [-v[n]] [-R<relator>] <chain>\n";
     std::cout << "\twhere <chain> allows integral weights on the words\n";
     std::cout << "\t-h: print this message\n";
     std::cout << "\t-m: use the LP solver specified (EXLP uses exact arithmetic)\n";
@@ -35,7 +35,9 @@ void HALLOP::hallop(int argc, char** argv) {
       relators.push_back( std::string(&argv[current_arg][2]) );
     
     } else if (argv[current_arg][1] == 'm') {
-      switch (argv[current_arg][3]) {
+      if (argv[current_arg][2] == 'H') {
+        solver = (std::string(argv[current_arg]) == "-mHIGHSIPT" ? HIGHS_IPT : HIGHS);
+      } else switch (argv[current_arg][3]) {
         case 'L':
           solver = GLPK_SIMPLEX; break;
         case 'I':

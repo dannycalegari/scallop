@@ -17,7 +17,9 @@ enum SparseLPSolver {GLPK,
                       GUROBI, 
                       GUROBI_SIMPLEX, 
                       GUROBI_IPT, 
-                      EXLP};
+                      EXLP,
+                      HIGHS,
+                      HIGHS_IPT};
 
 enum SparseLPSolveCode {LP_OPTIMAL, LP_INFEASIBLE, LP_ERROR, LP_TIME_LIMIT};
 

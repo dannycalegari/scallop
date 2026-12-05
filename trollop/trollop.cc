@@ -1056,7 +1056,7 @@ int TROLLOP::trollop(int argc, char* argv[]) {
   std::string filename;
   
   if (argc < 2 || std::string(argv[1]) == "-h") {
-    std::cout << "usage: ./scallop -train [-h] [-v[n]] [-V] [-m<GLPK,GIPT,GUROBI,EXLP>] [-L filename] [-sup,-scl, [-dom] -mat M_file N_file b_file rank length] [-w] <length> <chain or list of words>\n";
+    std::cout << "usage: ./scallop -train [-h] [-v[n]] [-V] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,GUROBI,EXLP>] [-L filename] [-sup,-scl, [-dom] -mat M_file N_file b_file rank length] [-w] <length> <chain or list of words>\n";
     std::cout << "\twhere <length gives the length of the words we want\n";
     std::cout << "\tand <chain...> is a chain OR, if -w, a list of words\n";
     std::cout << "\te.g. ./trollop 3 abABAbaB\n";
@@ -1075,7 +1075,9 @@ int TROLLOP::trollop(int argc, char* argv[]) {
   }
   while (argv[current_arg][0] == '-') {
     if (argv[current_arg][1] == 'm' && argv[current_arg][2] != 'a') {
-      if (argv[current_arg][2] == 'E') {
+      if (argv[current_arg][2] == 'H') {
+        solver = (std::string(argv[current_arg]) == "-mHIGHSIPT" ? HIGHS_IPT : HIGHS);
+      } else if (argv[current_arg][2] == 'E') {
         solver = EXLP;
       } else {
         if (argv[current_arg][3] == 'L') {

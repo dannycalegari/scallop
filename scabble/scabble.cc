@@ -2081,7 +2081,7 @@ int SCABBLE::scabble(int argc, char** argv) {
   int current_arg = 0;
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
-    std::cout << "usage: ./scallop -ball [-h] [-v[n]] [-P] [-m<GLPK,GIPT,EXLP,GUROBI>] <filename> [gen string] <chain1> , <chain2> , ...\n";
+    std::cout << "usage: ./scallop -ball [-h] [-v[n]] [-P] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <filename> [gen string] <chain1> , <chain2> , ...\n";
     std::cout << "\twhere [gen string] is of the form <gen1><order1><gen2><order2>...\n";
     std::cout << "\te.g. a5b0 computes in Z/5Z * Z\n";
     std::cout << "\tand the <chain>s are integer linear combinations of words in the generators\n";
@@ -2097,7 +2097,9 @@ int SCABBLE::scabble(int argc, char** argv) {
   
   while (argv[current_arg][0] == '-') {
     if (argv[current_arg][1] == 'm') {
-      if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'L') {
+      if (argv[current_arg][2] == 'H') {
+        solver = (std::string(argv[current_arg]) == "-mHIGHSIPT" ? HIGHS_IPT : HIGHS);
+      } else if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'L') {
         solver = GLPK;
       } else if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'I') {
         solver = GLPK_IPT;

@@ -4,6 +4,10 @@
 
 #include <glpk.h>
 
+#include <cmath>
+#ifdef HIGHS_INSTALLED
+#include "lp_highs.h"
+#endif
 #ifdef GUROBI_INSTALLED
 extern "C" {
 #include <gurobi_c.h>
@@ -840,6 +844,68 @@ SparseLPSolveCode SparseLP::solve(int verbose) {
     //free stuff
     GRBfreemodel(model);
     GRBfreeenv(env);
+#endif
+
+ /************************  HiGHS ********************************************/   
+
+  } else if (solver == HIGHS || solver == HIGHS_IPT) {
+
+#ifndef HIGHS_INSTALLED
+
+    std::cout << "Not compiled with HiGHS support\n";
+    return LP_ERROR;
+
+#else
+
+    std::vector<double> lo(num_cols, 0.0), up(num_cols, HUGE_VAL);
+    if ((int)col_bound_types.size() != 0) {
+      for (int i=0; i<num_cols; ++i) {
+        switch (col_bound_types[i]) {
+          case LB:   lo[i] = col_bounds_double[i]; up[i] = HUGE_VAL; break;
+          case UB:   lo[i] = -HUGE_VAL; up[i] = col_bounds_double[i]; break;
+          case FREE: lo[i] = -HUGE_VAL; up[i] = HUGE_VAL; break;
+          case FIX:  lo[i] = col_bounds_double[i]; up[i] = col_bounds_double[i]; break;
+        }
+      }
+    }
+    std::vector<double> rlo(num_rows), rup(num_rows);
+    for (int i=0; i<num_rows; ++i) {
+      rlo[i] = (eq_type[i] == LE ? -HUGE_VAL : double_RHS[i]);
+      rup[i] = (eq_type[i] == GE ? HUGE_VAL : double_RHS[i]);
+    }
+    //the matrix, column by column
+    std::vector<int> start(num_cols+1, 0), index(ia.size());
+    std::vector<double> value(ia.size());
+    for (int k=0; k<(int)ja.size(); ++k) start[ja[k]+1]++;
+    for (int j=0; j<num_cols; ++j) start[j+1] += start[j];
+    {
+      std::vector<int> fill(start.begin(), start.end()-1);
+      for (int k=0; k<(int)ia.size(); ++k) {
+        int p = fill[ja[k]]++;
+        index[p] = ia[k];
+        value[p] = double_ar[k];
+      }
+    }
+    std::vector<char> is_int(0);
+    if (num_ints > 0) {
+      is_int.assign(num_cols, 0);
+      for (int i=0; i<num_cols; ++i) is_int[i] = (col_type[i] == INT);
+    }
+    double objval = 0;
+    int code = highs_solve(num_rows, num_cols, double_objective, lo, up, rlo, rup, start, index, value,
+                           is_int, solver == HIGHS_IPT, verbose, objval, double_soln_vector,
+                           double_dual_vector);
+    if (code == 1) return LP_INFEASIBLE;
+    if (code == 2) { std::cout << "Time limit\n"; return LP_TIME_LIMIT; }
+    if (code != 0) return LP_ERROR;
+    double_op_val = objval / 4.0;
+    if (verbose > 2) {
+      std::cout << "got lp solution vector: " << "\n";
+      for (int i=0; i<num_cols; ++i) {
+        std::cout << double_soln_vector[i] << " ";
+      }
+      std::cout << "\n";
+    }
 #endif
   }
   

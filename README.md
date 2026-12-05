@@ -73,6 +73,14 @@ information.  The optional integer n says how much: default output (1),
 verbose output (2), really verbose (3), and so verbose you probably don't 
 want it (4).
 
+The modes that solve linear programs accept -m<solver> to choose the solver: 
+GLPK, GIPT (GLPK's interior point method), HIGHS and HIGHSIPT (the dual simplex 
+and the interior point method of HiGHS, if scallop was built with it; see 
+INSTALL.md), GUROBI (if scallop was built with it), and EXLP (exact rational 
+arithmetic, which is slow).  The default is GLPK, except that `-cyclic` uses 
+HIGHSIPT when scallop was built with HiGHS.  For example, 
+`./scallop -cyclic -mGLPK <chain>`.
+
   ### A note on speed
   
   The modes solve linear programs of very different sizes.  For a chain 
@@ -80,14 +88,23 @@ want it (4).
   (`-nonrigorous`) has a variable for each polygon with at most 2k sides, 
   so its linear program has O(n^{2k}) variables.  The rigorous `-cyclic` 
   needs only the O(n^2) rectangles and O(n^3) triangles, so its linear 
-  program has O(n^3) variables in every rank.  The O(n^{2k}) only takes 
-  over for fairly long chains, and the nonrigorous linear program has far 
-  fewer constraints.  In tests on random words of length up to 48 in ranks 
-  2 to 4, `-nonrigorous` was faster in every case, by a factor of about 10 
-  at length 48 in rank 3.  The advantage of `-cyclic` is that it is 
-  rigorous, and its linear program grows only like n^3.  Asymptotically, 
-  -cyclic is polynomial time in the length, rank, and orders of the 
-  finite factors.
+  program has O(n^3) variables in every rank.  Asymptotically, -cyclic is 
+  polynomial time in the length, rank, and orders of the finite factors.
+
+  The solver matters as much as the size.  These linear programs are very 
+  degenerate, which slows the simplex method down, and the interior point 
+  method of HiGHS is much faster on them; it is the default for -cyclic when 
+  scallop is built with HiGHS.  In tests on random words, -cyclic with HiGHS 
+  took about 5 seconds at length 64 and 80 seconds at length 128 in rank 2, 
+  and 2 to 3 seconds at length 64 in ranks 3 and 4.  With GLPK, -cyclic 
+  already took more than a minute at length 48 in rank 2.  The nonrigorous 
+  algorithm is fast for short chains in small rank (4 seconds at length 64 
+  in rank 2), but it took 22 seconds at length 64 in rank 3, and more than 
+  five minutes at length 96 in rank 2 and at length 64 in rank 4.
+
+  Except with EXLP, the linear program is solved in floating point, and 
+  scallop reports a nearby fraction; see the caveat about exactness under 
+  the default mode below.
 
   For sup phi(C)/2D(phi), `-tripod` is much faster than the original 
   linear program of `-train -sup`.  Its variables are the coordinates of 
@@ -96,8 +113,9 @@ want it (4).
   the tripod inequalities are added only as they are needed.
   
   Gurobi is significantly faster than GLPK, so if possible, it's 
-  worthwhile getting the free academic license.  (`-tripod` always uses 
-  GLPK, together with exact arithmetic.)
+  worthwhile getting the free academic license; HiGHS is a free and open 
+  source alternative.  (`-tripod` always uses GLPK, together with exact 
+  arithmetic.)
 
 
   ### default (no mode specified) 
@@ -107,6 +125,21 @@ want it (4).
   ```
 
   With no mode specified, scallop runs `-cyclic` (see below), which is rigorous.
+
+  **A caveat about exactness.**  "Rigorous" means that the linear program 
+  scallop sets up has exactly scl as its optimal value.  But by default this 
+  linear program is solved *numerically*, in floating point (by HiGHS or GLPK), 
+  and scallop reports a fraction close to the floating point answer.  This 
+  fraction is usually the exact value, but it is not certified, and when the 
+  answer has a large denominator (in the tens of thousands, say) it may be 
+  wrong.  For an exact answer, use the option `-mEXLP`, which solves the same 
+  linear program in exact rational arithmetic (with GMP).  It is much slower, 
+  but its answer is the exact optimum:
+  ```
+  $ ./scallop -cyclic -mEXLP abAAABBB aa bb
+  scl_{a*b}( 1abAAABBB 1aa 1bb ) = 3/4 = 0.75
+  ```
+  (The `-tripod` mode is different: it certifies its answer in exact arithmetic.)
   If the group is omitted, it is the free group on the letters in the chain.
   Examples:
   
@@ -189,9 +222,12 @@ want it (4).
   The option -C causes scallop to compute commutator length.  This involves 
   an integer programming problem, which is far harder than the linear programming 
   problem used to compute scl.  
-  The option -m[solver] lets the user choose GLPK (default), GUROBI (if compiled 
-  with support), or EXLP (only available for free groups).  EXLP uses GMP for 
-  exact solutions.   
+  The option -m[solver] chooses the solver: the default is the interior point 
+  method of HiGHS (HIGHSIPT) if scallop was built with HiGHS, and GLPK otherwise; 
+  GUROBI needs to be compiled in.  EXLP uses GMP for exact solutions; it is 
+  slow, but its answers are exact, in free products with finite factors as well.  
+  The other solvers work in floating point: see the caveat about exactness under 
+  the default mode above.   
   
   ### `-ball`
   

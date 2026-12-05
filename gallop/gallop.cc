@@ -834,7 +834,7 @@ void GALLOP::gallop(int argc, char** argv) {
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
     std::cout << "(-local is nonrigorous in general; ./scallop -nonrigorous <chain> is the same as ./scallop -local <chain>)\n";
-    std::cout << "usage: ./scallop -local [-v[n]] [-f] [-ff[n=1]] [-e] [-tn] [-pn] [-y,Y] [-m<GLPK,GIPT,GUROBI,EXLP>] [-G<graph input file>] [-o <surface (graph) output file>] <chain>\n";
+    std::cout << "usage: ./scallop -local [-v[n]] [-f] [-ff[n=1]] [-e] [-tn] [-pn] [-y,Y] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,GUROBI,EXLP>] [-G<graph input file>] [-o <surface (graph) output file>] <chain>\n";
     std::cout << "\t-v[n]: verbose output (level n)\n";
     std::cout << "\t-y: check if the chain is polygonal (overrides -f,-ff,-p)\n";
     std::cout << "\t-Y: check polygonal without folded restriction\n";
@@ -886,7 +886,9 @@ void GALLOP::gallop(int argc, char** argv) {
     }
     
     else if (argv[current_arg][1] == 'm') {
-      if (argv[current_arg][2] == 'E') {
+      if (argv[current_arg][2] == 'H') {
+        solver = (std::string(argv[current_arg]) == "-mHIGHSIPT" ? HIGHS_IPT : HIGHS);
+      } else if (argv[current_arg][2] == 'E') {
         solver = EXLP;
       } else {
         if (argv[current_arg][3] == 'L') {

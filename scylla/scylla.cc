@@ -10,6 +10,7 @@
 #include <vector>
 #include <stdlib.h>
 #include <ctype.h>
+#include <cmath>
 
 #include "scylla.h"
 #include "scylla_classes.h"
@@ -433,6 +434,19 @@ void SCYLLA::scylla_lp(Chain& C,
   }
   
   
+  // The objective is scaled by L, the least common multiple of the finite orders, so that every
+  // cost is an integer: the cost of a group tooth involves 2/ord, and EXLP accepts only integer
+  // costs.  The optimal value is divided by L at the end.
+  int L = 1;
+  for (i=0; i<(int)(C.G)->num_groups(); i++) {
+    ord = (C.G)->index_order(i);
+    if (ord > 0) {
+      int a = L, b = ord;
+      while (b != 0) { int t = a % b; a = b; b = t; }
+      L = (L / a) * ord;
+    }
+  }
+  
   //Create the LP problem
   SparseLP LP(solver, num_rows, num_cols);
   if (cl_not_scl) {
@@ -467,7 +481,7 @@ void SCYLLA::scylla_lp(Chain& C,
   for(i=0; i<(int)CP.size(); i++){
     //glp_set_col_bnds(lp, i+1, GLP_LO, 0.0, 0.0);
     //objective[i] = -CP[i].chi_times_2(); //glp_set_obj_coef(lp, i+1, -CP[i].chi_times_2());
-    LP.set_obj(i, -CP[i].chi_times_2());
+    LP.set_obj(i, -CP[i].chi_times_2() * L);
     if (VERBOSE>2) {
       std::cout << "Set objective " << i << " to " << -CP[i].chi_times_2() << "\n";
     }
@@ -476,7 +490,7 @@ void SCYLLA::scylla_lp(Chain& C,
   for (i=0; i<(int)GT.size(); i++) {
     //glp_set_col_bnds(lp, offset+i+1, GLP_LO, 0.0, 0.0);
     //objective[offset + i] = -GT[i].chi_times_2(C); //glp_set_obj_coef(lp, offset+i+1, -GT[i].chi_times_2(C));
-    LP.set_obj(offset+i, -GT[i].chi_times_2(C));
+    LP.set_obj(offset+i, (int)std::lround(-GT[i].chi_times_2(C) * L));
     if (VERBOSE>2) {
       std::cout << "GT Set objective " << offset+i << " to " << -GT[i].chi_times_2(C) << "\n";
     }
@@ -579,6 +593,7 @@ void SCYLLA::scylla_lp(Chain& C,
   LP.solve(VERBOSE);
   
   LP.get_optimal_value(*scl);
+  if (!(*scl == -1)) *scl = *scl / L;   // -1 signals an error
   LP.get_soln_vector(*solution_vector);
   
   
@@ -625,7 +640,11 @@ void SCYLLA::scylla(int argc, char** argv) {
   //int i;
   int VERBOSE = 1;
   int LP_VERBOSE = 0;
+#ifdef HIGHS_INSTALLED
+  SparseLPSolver solver = HIGHS_IPT;     // HiGHS's interior point method: much faster here than the simplex method
+#else
   SparseLPSolver solver = GLPK_SIMPLEX;
+#endif
   bool LIMIT_CENTRAL_SIDES = false;
   bool WRITE_LP = false;
   bool CL = false;
@@ -635,7 +654,7 @@ void SCYLLA::scylla(int argc, char** argv) {
   bool RAW = false;
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
-    std::cout << "usage: ./scallop -cyclic [-h] [-v[n]] [-o <filename>] [-L <filename>] [-l] [-C] [-m<GLPK,GIPT,EXLP,GUROBI>] <gen string> <chain>\n";
+    std::cout << "usage: ./scallop -cyclic [-h] [-v[n]] [-o <filename>] [-L <filename>] [-l] [-C] [-m<GLPK,GIPT,HIGHS,HIGHSIPT,EXLP,GUROBI>] <gen string> <chain>\n";
     std::cout << "\twhere <gen string> is of the form <gen1><order1><gen2><order2>...\n";
     std::cout << "\te.g. a5b0 computes in Z/5Z * Z\n";
     std::cout << "\tand <chain> is an integer linear combination of words in the generators\n";
@@ -646,7 +665,8 @@ void SCYLLA::scylla(int argc, char** argv) {
     std::cout << "\t-o <filename>: write out *a* (not necessarily *the*) minimal surface as a fatgraph\n";
     std::cout << "\t-L <filename>: write out a sparse lp to the filename .A, .b, and .c\n";
     std::cout << "\t-C compute commutator length (not scl)\n";
-    std::cout << "\t-m<format>: use the LP solver specified (EXLP uses GMP for exact output)\n";
+    std::cout << "\t-m<format>: use the LP solver specified (EXLP uses GMP for exact output);\n";
+    std::cout << "\t           the default is HIGHSIPT if scallop was built with HiGHS, and GLPK otherwise\n";
     std::cout << "\t-r: Specify that the input is 'raw', which supports more than 26 factors.\n";
     std::cout << "\t    A 'raw' gen string is of the form 'G0,1,2,2', for 4 groups of orders infinity, 1, 2, 2 respectively\n";
     std::cout << "\t    A 'raw' weighted word is 'w2,1,2,-1,-2' meaning 2*abAB.  The weight is optional.\n";
@@ -655,7 +675,9 @@ void SCYLLA::scylla(int argc, char** argv) {
   }
   while (argv[current_arg][0] == '-') {
     if (argv[current_arg][1] == 'm') {
-      if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'L') {
+      if (argv[current_arg][2] == 'H') {
+        solver = (std::string(argv[current_arg]) == "-mHIGHSIPT" ? HIGHS_IPT : HIGHS);
+      } else if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'L') {
         solver = GLPK;
       } else if (argv[current_arg][2] == 'G' && argv[current_arg][3] == 'I') {
         solver = GLPK_IPT;
