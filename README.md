@@ -23,6 +23,22 @@ in 2026, computes the same bound as `-train -sup` much faster, using the
 tripod lemma of [2]; it was written by Claude, an AI model made by 
 Anthropic, working with Danny Calegari.
 
+Several modes compute with counting quasimorphisms.  For a reduced word w 
+in a free group and a cyclically reduced element g, let C^w(g) be the 
+number of positions in one period of the periodic word ...ggg... at which 
+a copy of w begins (copies may overlap).  A *counting quasimorphism* is a 
+linear combination of the functions C^w - C^{w^-1}; it is a homogeneous 
+quasimorphism, and it extends to every element, and to chains, by 
+conjugation invariance and linearity.  For each n, Q_n is the space of 
+counting quasimorphisms of length at most n, that is, the span of the 
+C^w - C^{w^-1} with w of length at most n.  It is finite dimensional, and 
+contains the homomorphisms to R, which form the subspace H^1 (for 
+instance C^a - C^A).  The defect D(phi) = sup |phi(gh) - phi(g) - phi(h)| 
+is a norm on Q_n/H^1.  Homomorphisms vanish on a homologically trivial 
+chain C, so phi(C)/2D(phi) is defined for phi in Q_n/H^1, and by Bavard 
+duality its supremum over Q_n is a lower bound for scl(C).  This supremum 
+is what `-train -sup` and `-tripod` compute.
+
 
 
 ## Installation
