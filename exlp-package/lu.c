@@ -4,7 +4,7 @@
 #include "matrix.h"
 #include "lpstruct.h"
 
-void lu_pivot(matrix* A, int i, EXLPvector* eta_vec) {
+static void lu_pivot(matrix* A, int i, EXLPvector* eta_vec) {   // static: HiGHS also defines a global lu_pivot
   mpq_t  r;
   int  j, k, row, col;
 
