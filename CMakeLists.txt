@@ -26,7 +26,7 @@ if (USE_GUROBI)
     target_link_libraries(scalloplib ${GUROBI_CXX_LIBRARY} ${GUROBI_LIBRARY})
 endif()
 
-set(subdirs exlp-package gallop hallop scabble scylla trollop)
+set(subdirs exlp-package gallop hallop scabble scylla trollop tripod)
 foreach (subdir ${subdirs})
     add_subdirectory(${subdir})
 endforeach()

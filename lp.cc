@@ -352,6 +352,10 @@ void SparseLP::get_soln_vector(std::vector<long double>& sv) {
   }
 }
 
+void SparseLP::get_dual_vector(std::vector<double>& dv) {
+  dv = double_dual_vector;
+}
+
 void SparseLP::get_soln_vector(std::vector<Rational>& sv) {
   sv.resize(num_cols);
   if (solver == EXLP) {
@@ -534,6 +538,10 @@ SparseLPSolveCode SparseLP::solve(int verbose) {
         }
         for (int i=0; i<num_cols; i++) {
           double_soln_vector[i] = glp_get_col_prim(lp,i+1);
+        }
+        double_dual_vector.resize(num_rows);
+        for (int i=0; i<num_rows; i++) {
+          double_dual_vector[i] = glp_get_row_dual(lp,i+1);
         }
       }
     } else {

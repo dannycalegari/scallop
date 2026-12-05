@@ -39,6 +39,7 @@ private:
   std::vector<SparseLPEqualityType> eq_type;
   std::vector<SparseLPColumnType> col_type;
   int num_ints;
+  std::vector<double> double_dual_vector;   // row duals (GLPK simplex only)
   std::vector<SparseLPColumnBoundType> col_bound_types;
   std::vector<double> col_bounds_double;
   std::vector<int> col_bounds;
@@ -78,6 +79,7 @@ public:
   void reset_num_entries(int i);
   void get_soln_vector(std::vector<double>& sv);
   void get_soln_vector(std::vector<long double>& sv);
+  void get_dual_vector(std::vector<double>& dv);   // row duals; empty unless solved by GLPK simplex
   void get_soln_vector(std::vector<Rational>& sv);
   void get_optimal_value(double& ov);
   void get_optimal_value(Rational& ov);

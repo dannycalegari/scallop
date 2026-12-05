@@ -20,6 +20,7 @@
 #include "../rational.h"
 #include "../word.h"
 #include "../lp.h"
+#include "../tripod/tripod.h"
 
 
 
@@ -1064,8 +1065,9 @@ int TROLLOP::trollop(int argc, char* argv[]) {
     std::cout << "\t-V: verbose LP output\n";
     std::cout << "\t-m<method>: use the LP solver specified\n";
     std::cout << "\t-L: output the linear program as a sparse matrix and two vectors to filename.A, .b, and .c\n";
-    std::cout << "\t-sup: computes sup phi(C)/2D(phi) (this is the default behavior\n";
-    std::cout << "\t-scl: computes scl(Psi_ell(C))\n";
+    std::cout << "\t-sup: computes sup phi(C)/2D(phi) over counting quasimorphisms of length <= ell,\n";
+    std::cout << "\t      exactly, with the tripod algorithm of ./scallop -tripod (except with -w, -L, -mat)\n";
+    std::cout << "\t-scl: computes scl(Psi_ell(C)) (the default)\n";
     std::cout << "\t-w: use a list of words rather than a chain\n";
     std::cout << "\t-mat: minimize the scl over all weights of the form Mx, where Nx=b\n";
     std::cout << "\t-dom: separate the domain for the matrix computation (better lower bound)\n";
@@ -1122,6 +1124,21 @@ int TROLLOP::trollop(int argc, char* argv[]) {
     }
     
     current_arg++;
+  }
+  
+  if (DO_SUP && !MAT_COMP && !USE_WORDS && !OUTPUT_PROGRAM) {
+    // sup phi(C)/2D(phi) is computed by the tripod algorithm: the same value, exactly, and much faster
+    if (VERBOSE > 0) {
+      std::cerr << "Note: -train -sup now runs the tripod algorithm (./scallop -tripod)";
+      if (solver != GLPK) std::cerr << "; it is exact, so the -m option is ignored";
+      std::cerr << "\n";
+    }
+    std::vector<std::string> targs;
+    if (VERBOSE != 1) targs.push_back("-v" + std::to_string(VERBOSE));
+    for (int a=current_arg; a<argc; ++a) targs.push_back(std::string(argv[a]));
+    std::vector<char*> tptr;
+    for (int a=0; a<(int)targs.size(); ++a) tptr.push_back(&targs[a][0]);
+    return TRIPOD::tripod((int)tptr.size(), &tptr[0]);
   }
   
   if (MAT_COMP) {

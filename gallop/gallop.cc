@@ -833,6 +833,7 @@ void GALLOP::gallop(int argc, char** argv) {
   int time_limit=0;
   
   if (argc < 1 || std::string(argv[0]) == "-h") {
+    std::cout << "(-local is nonrigorous in general; ./scallop -nonrigorous <chain> is the same as ./scallop -local <chain>)\n";
     std::cout << "usage: ./scallop -local [-v[n]] [-f] [-ff[n=1]] [-e] [-tn] [-pn] [-y,Y] [-m<GLPK,GIPT,GUROBI,EXLP>] [-G<graph input file>] [-o <surface (graph) output file>] <chain>\n";
     std::cout << "\t-v[n]: verbose output (level n)\n";
     std::cout << "\t-y: check if the chain is polygonal (overrides -f,-ff,-p)\n";
