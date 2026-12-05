@@ -15,7 +15,7 @@ int main(int argc, char* argv[]) {
   
   if (argc < 2 || std::string(argv[1]) == "-h") {
     std::cout << "Scallop\n";
-    std::cout << "Usage: ./scallop [-cyclic, -nonrigorous, -local, -train, -tripod, -ball, -hyp] <option-specific arguments>\n";
+    std::cout << "Usage: ./scallop [-cyclic, -nonrigorous, -local, -tripod, -ball] <option-specific arguments>\n";
     std::cout << "Enter ./scallop <option> -h (e.g. ./scallop -cyclic -h) for specific info\n";
     std::cout << "\t-cyclic (default if no option is given):\n";
     std::cout << "\t\tCompute scl in free products of cyclic groups (rigorous)\n";
@@ -25,20 +25,14 @@ int main(int argc, char* argv[]) {
     std::cout << "\t\tbut in general only an upper bound for scl.  The same as -local with no options.\n";
     std::cout << "\n";
     std::cout << "\t-local:\n";
-    std::cout << "\t\tFind a minimal surface satisfying local contraints (nonrigorous in general).\n";
-    std::cout << "\n";
-    std::cout << "\t-train:\n";
-    std::cout << "\t\tCompute with traintracks\n";
+    std::cout << "\t\tFind a minimal surface satisfying local constraints (nonrigorous in general).\n";
     std::cout << "\n";
     std::cout << "\t-tripod:\n";
     std::cout << "\t\tCompute sup phi(C)/2D(phi) over counting quasimorphisms of bounded length,\n";
-    std::cout << "\t\tby tripods (exact; much faster than -train -sup, which now calls it)\n";
+    std::cout << "\t\tby tripods (exact)\n";
     std::cout << "\n";
     std::cout << "\t-ball:\n";
     std::cout << "\t\tCompute a ball in the scl norm in a free product of cyclic groups\n";
-    std::cout << "\n";
-    std::cout << "\t-hyp:\n";
-    std::cout << "\t\tCompute with relators (probably a surface group)\n";
     return 0;
   }
   
