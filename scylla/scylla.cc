@@ -774,8 +774,8 @@ void SCYLLA::scylla(int argc, char** argv) {
       }
     }
   } else {
-    if (first_arg.size() < 2 || isalpha(first_arg[1])) {
-      //it's not a group string
+    if (first_arg.size() < 2 || isdigit(first_arg[0]) || isalpha(first_arg[1])) {
+      //it's not a group string (a word may begin with a weight, a group string begins with a letter)
       int r = chain_rank(argc-current_arg, &argv[current_arg]);
       for (int i=0; i<r; ++i) {
         G_in += (char)(97+i);

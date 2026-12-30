@@ -314,6 +314,9 @@ chain2.  In the first example the ball is a hexagon with vertices
 example, in Z/5 * Z/3, it is a hexagon with vertices ±(6, 0), ±(2, 2) and 
 ±(2, -2).
 
+A word of weight n is entered as n copies of the word, so large weights make the 
+linear programs large.
+
 scallop computes the ball one quadrant at a time, with the same kind of 
 linear program as `-cyclic`.  It starts from the points where the ball 
 crosses the axes.  For each segment between two known points of the 

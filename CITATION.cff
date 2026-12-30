@@ -9,8 +9,8 @@ authors:
     given-names: Danny
     orcid: "https://orcid.org/0009-0007-9304-2822"
     affiliation: "University of Chicago"
-version: "1.2"
-date-released: "2026-12-28"
+version: "1.2.1"
+date-released: "2026-12-30"
 repository-code: "https://github.com/dannycalegari/scallop"
 license: GPL-3.0
 abstract: "Programs that compute with surfaces in free groups and free products of cyclic groups, in particular stable commutator length, using the principle that surface maps into free groups factor through fatgraph maps, which can usually be produced by linear programming. The original version was written by Danny Calegari; the current version is a collection of packages written by Alden Walker."

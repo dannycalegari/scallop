@@ -2247,8 +2247,8 @@ int SCABBLE::scabble(int argc, char** argv) {
   //otherwise, assume it's a free group
   std::string first_arg = std::string(argv[current_arg]);
   std::string G_in = "";
-  if (first_arg.size() < 2 || isalpha(first_arg[1])) {
-    //it's not a group string
+  if (first_arg.size() < 2 || isdigit(first_arg[0]) || isalpha(first_arg[1])) {
+    //it's not a group string (a word may begin with a weight, a group string begins with a letter)
     int r = chain_rank(argc-current_arg, &argv[current_arg]);
     for (int i=0; i<r; ++i) {
       G_in += (char)(97+i);
@@ -2282,7 +2282,9 @@ int SCABBLE::scabble(int argc, char** argv) {
     std::string r = (d == std::string::npos ? std::string("") : w.substr(d));
     G.cyc_red(r);
     if (r.size() > 0 && G.gen_order(r[0]) > 0 && r.find_first_not_of(r[0]) == std::string::npos) continue;
-    words.push_back(w);
+    // the linear program below has no weights: a word of weight n is entered as n copies of it
+    int copies = (d == 0 || d == std::string::npos ? 1 : atoi(w.substr(0, d).c_str()));
+    for (int c=0; c<copies; ++c) words.push_back(d == std::string::npos ? w : w.substr(d));
   }
   //push on the last chain data
   chain_locs.push_back(std::make_pair(word_start, words.size()-word_start));
